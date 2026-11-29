@@ -44,6 +44,12 @@ export class LogPage {
     this.renderList();
   }
 
+  focusSearch() {
+    const input = this.toolbarEl?.querySelector('input[type="search"]');
+    input?.focus();
+    input?.select?.();
+  }
+
   show() {
     this.mount();
     const focusSession = this.app.state.logFocusSession;

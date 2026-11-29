@@ -1,6 +1,20 @@
 # Changelog
 
-> English summary: SkyLog 1.3.1 makes flight recording explicitly user-controlled, fixes auto-resuming the previous flight on launch, loads the complete flight chart with adjacent-waypoint leg inspection, reduces idle telemetry load, and ships updated Windows and macOS builds.
+> English summary: SkyLog 1.3.2 rebuilds the app surfaces from the Figma cockpit design, adds the floating personal home/map HUD, global search and UTC status, while keeping the manual recording lifecycle and full-flight telemetry from 1.3.1.
+
+## [1.3.2] - 2026-11-29
+
+### Added
+
+- Figma-derived personal Home over a dark world map: cover artwork, avatar, frequent routes, profile tabs, stats, activity chart, launch control and next-flight card.
+- Shared title bar with global search, UTC clock and STANDBY/LIVE state.
+- Violet cockpit accent for primary actions and active navigation.
+
+### Changed
+
+- Dark cockpit surfaces and spacing applied across Log, Detail, Downloads, Toolbox and Settings.
+- Home data is calculated from local flights, routes, sessions and recording state.
+- Manual recording lifecycle, full-flight chart and leg magnifier from 1.3.1 remain in place.
 
 ## [1.3.1] - 2026-11-29
 

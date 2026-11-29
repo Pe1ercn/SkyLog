@@ -1,11 +1,7 @@
+import worldDark from '../assets/world-dark.png';
 import { icon } from '../lib/icons.js';
-import { esc, formatDistance, formatDuration, statusClass, statusText } from '../lib/format.js';
+import { esc, formatDistance, formatDuration, statusText } from '../lib/format.js';
 import { getLanguage, t } from '../lib/i18n.js';
-
-const FAMILIES = [
-  { id: 'msfs', name: 'Microsoft Flight Simulator', short: 'MSFS', variants: '2020 / 2024', mark: 'MSFS' },
-  { id: 'xplane', name: 'X-Plane', short: 'X-Plane', variants: '11 / 12', mark: 'XP' },
-];
 
 function flightCode(flight) {
   return flight?.callsign || flight?.flightNumber || '—';
@@ -13,6 +9,14 @@ function flightCode(flight) {
 
 function airportCode(airport) {
   return airport?.iata || airport?.icao || '—';
+}
+
+function airportCity(airport) {
+  return airport?.city || airport?.name || airport?.iata || airport?.icao || '—';
+}
+
+function routeKey(flight) {
+  return `${airportCode(flight?.origin)}|${airportCode(flight?.destination)}`;
 }
 
 function dateLabel(flight) {
@@ -25,19 +29,13 @@ function dateLabel(flight) {
   }).toUpperCase();
 }
 
-function yearLabel(flight) {
-  const raw = flight?.actualIn || flight?.actualOut || flight?.scheduledOut || flight?.createdAt;
-  const date = raw ? new Date(raw) : null;
-  return date && !Number.isNaN(date.getTime()) ? date.getFullYear() : '—';
-}
-
 export class LaunchPage {
   constructor(app, root) {
     this.app = app;
     this.root = root;
     this.selectedFamily = null;
     this.bound = false;
-    this.familyPinned = false;
+    this.profileTab = 'overview';
   }
 
   mount() {
@@ -46,6 +44,15 @@ export class LaunchPage {
 
   show() {
     this.update();
+  }
+
+  update() {
+    if (!this.app.library) return;
+    if (!this.selectedFamily) {
+      this.selectedFamily = this.app.selectedGame?.family || this.app.games?.[0]?.family || 'msfs';
+    }
+    this.root.innerHTML = this.html();
+    this.bind();
   }
 
   familyGames(family) {
@@ -61,171 +68,174 @@ export class LaunchPage {
     return this.familyGames(family)[0] || null;
   }
 
-  recentFlights() {
-    return [...(this.app.library?.flights || [])]
-      .sort((a, b) => new Date(b.actualIn || b.scheduledIn || b.createdAt || 0) - new Date(a.actualIn || a.scheduledIn || a.createdAt || 0))
-      .slice(0, 8);
+  topRoutes(flights) {
+    const map = new Map();
+    for (const flight of flights) {
+      const key = routeKey(flight);
+      if (key.includes('—')) continue;
+      const entry = map.get(key) || {
+        key,
+        from: airportCode(flight.origin),
+        to: airportCode(flight.destination),
+        fromCity: airportCity(flight.origin),
+        toCity: airportCity(flight.destination),
+        count: 0,
+        last: flight,
+      };
+      entry.count += 1;
+      if (new Date(flight.actualIn || flight.scheduledOut || flight.createdAt || 0) > new Date(entry.last.actualIn || entry.last.scheduledOut || entry.last.createdAt || 0)) {
+        entry.last = flight;
+      }
+      map.set(key, entry);
+    }
+    return [...map.values()].sort((a, b) => b.count - a.count || new Date(b.last.createdAt) - new Date(a.last.createdAt)).slice(0, 3);
   }
 
-  gameSubtitle(game) {
-    if (!game) return t('等待游戏检测', 'Waiting for game detection');
-    if (game.source === 'steam') return t('Steam 库', 'Steam library');
-    if (game.kind === 'appx') return t('Microsoft Store', 'Microsoft Store');
-    if (game.source === 'registry') return t('安装记录', 'Registry');
-    return t('本机安装', 'Local install');
+  activityBars(flights) {
+    const months = [];
+    const now = new Date();
+    for (let i = 7; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({
+        key: `${d.getFullYear()}-${d.getMonth()}`,
+        label: d.toLocaleDateString(getLanguage() === 'en' ? 'en-US' : 'zh-CN', { month: 'short' }).toUpperCase(),
+        count: 0,
+      });
+    }
+    const index = new Map(months.map((item) => [item.key, item]));
+    for (const flight of flights) {
+      const raw = flight.actualIn || flight.actualOut || flight.scheduledOut || flight.createdAt;
+      const date = raw ? new Date(raw) : null;
+      if (!date || Number.isNaN(date.getTime())) continue;
+      const entry = index.get(`${date.getFullYear()}-${date.getMonth()}`);
+      if (entry) entry.count += 1;
+    }
+    const max = Math.max(1, ...months.map((item) => item.count));
+    return months.map((item) => ({ ...item, height: Math.max(8, Math.round((item.count / max) * 100)) }));
   }
 
-  update() {
-    if (!this.app.library) return;
-    const games = this.app.games || [];
-    if (!this.selectedFamily) {
-      this.selectedFamily = this.app.selectedGame?.family || games[0]?.family || 'msfs';
+  stats(flights) {
+    const minutes = flights.reduce((sum, item) => sum + (Number(item.blockMinutes) || 0), 0);
+    const distance = flights.reduce((sum, item) => sum + (Number(item.distanceNm) || 0), 0);
+    const airports = new Set();
+    const aircraft = new Set();
+    for (const flight of flights) {
+      for (const airport of [flight.origin, flight.destination, ...(flight.alternates || [])]) {
+        if (airport?.icao || airport?.iata) airports.add(airport.icao || airport.iata);
+      }
+      if (flight.aircraft?.icao || flight.aircraft?.name) aircraft.add(flight.aircraft.icao || flight.aircraft.name);
     }
-    if (!this.familyPinned && games.length && !this.familyGames(this.selectedFamily).length) {
-      this.selectedFamily = this.app.selectedGame?.family || games[0]?.family || this.selectedFamily;
-    }
-    this.root.innerHTML = this.html();
-    this.bind();
+    return {
+      flights: flights.length,
+      flown: flights.filter((item) => item.status === 'flown').length,
+      sessions: new Set(flights.map((item) => item.sessionId)).size,
+      minutes,
+      distance,
+      airports: airports.size,
+      aircraft: aircraft.size,
+    };
   }
 
   html() {
-    const family = this.selectedFamily || 'msfs';
+    const flights = [...(this.app.library?.flights || [])];
+    const allFlights = flights.sort((a, b) => new Date(b.actualIn || b.scheduledIn || b.createdAt || 0) - new Date(a.actualIn || a.scheduledIn || a.createdAt || 0));
+    const stats = this.stats(allFlights);
+    const nextFlight = this.app.activeFlight() || allFlights.find((item) => item.status !== 'flown') || allFlights[0] || null;
+    const topRoutes = this.topRoutes(allFlights);
+    const bars = this.activityBars(allFlights);
     const active = this.activeGame();
-    const games = this.familyGames(family);
-    const flights = this.recentFlights();
-    const allFlights = this.app.library?.flights || [];
-    const totalMinutes = allFlights.reduce((sum, item) => sum + (Number(item.blockMinutes) || 0), 0);
-    const totalDistance = allFlights.reduce((sum, item) => sum + (Number(item.distanceNm) || 0), 0);
+    const pilotId = this.app.settings?.pilotId || '1357946';
     const live = this.app.liveTelemetry;
-    const telemetry = this.app.telemetryStatus?.[family] || {};
-    const nextFlight = this.app.activeFlight() || flights.find((item) => item.status !== 'flown') || null;
-    const familyOptions = FAMILIES.map((item) => {
-      const count = this.familyGames(item.id).length;
-      return `<button class="home-sim-tab ${family === item.id ? 'is-active' : ''}" type="button" data-home-family="${item.id}">
-        <span class="home-sim-mark">${item.mark}</span>
-        <span><b>${item.short}</b><small>${item.variants} · ${count || '—'}</small></span>
-      </button>`;
-    }).join('');
+    const selectedFamily = this.selectedFamily || this.app.selectedGame?.family || 'msfs';
+    const tabs = [['overview', t('总览', 'Overview')], ['tracks', t('航迹', 'Tracks')], ['achievements', t('成就', 'Awards')]];
+    const routeCards = topRoutes.length ? topRoutes.map((route) => `<button class="sky-route-card" type="button" data-flight-id="${esc(route.last.id)}">
+      <span class="sky-route-top"><b>${esc(route.from)}</b><i>↗</i><b>${esc(route.to)}</b></span>
+      <span class="sky-route-line"><i style="--route-color:${route.count > 1 ? '#a997f2' : '#72d8e7'}"></i></span>
+      <span class="sky-route-meta">${esc(route.fromCity)} → ${esc(route.toCity)}</span>
+      <span class="sky-route-count">${String(route.count).padStart(2, '0')}× <em>${t('航段', 'LEGS')}</em></span>
+    </button>`).join('') : `<div class="sky-route-empty">${t('导入计划后显示常飞航路', 'Import a plan to see frequent routes')}</div>`;
+    const recentRows = allFlights.slice(0, 4).map((flight) => `<button class="sky-recent-row" type="button" data-flight-id="${esc(flight.id)}">
+      <span>${esc(dateLabel(flight))}</span><b>${esc(flightCode(flight))}</b><span>${esc(airportCode(flight.origin))} → ${esc(airportCode(flight.destination))}</span><em>${esc(statusText(flight.status))}</em>
+    </button>`).join('');
+    const badges = [
+      { label: t('首航', 'FIRST FLIGHT'), value: stats.flights ? '01' : '—', active: stats.flights > 0 },
+      { label: t('十段', 'TEN SECTORS'), value: stats.flights >= 10 ? '10' : `${stats.flights}/10`, active: stats.flights >= 10 },
+      { label: t('千海里', '1K NM'), value: stats.distance >= 1000 ? '1K' : `${Math.round(stats.distance)}`, active: stats.distance >= 1000 },
+      { label: t('多机场', 'AIRPORT HOPPER'), value: `${stats.airports}`, active: stats.airports >= 3 },
+    ];
+    const tabContent = this.profileTab === 'tracks'
+      ? `<div class="sky-recent-list">${recentRows || `<div class="sky-route-empty">${t('暂无航段', 'No flights yet')}</div>`}</div>`
+      : this.profileTab === 'achievements'
+        ? `<div class="sky-badges">${badges.map((badge) => `<div class="sky-badge ${badge.active ? 'is-on' : ''}"><span>${badge.active ? '✦' : '·'}</span><b>${badge.value}</b><small>${badge.label}</small></div>`).join('')}</div>`
+        : `<div class="sky-stats">${[
+          [String(stats.flights).padStart(2, '0'), t('航段', 'SECTORS'), 'FLIGHTS'],
+          [`${Math.floor(stats.minutes / 60)}h ${String(stats.minutes % 60).padStart(2, '0')}m`, t('飞行时间', 'BLOCK TIME'), 'LOGGED'],
+          [`${(stats.distance / 1000).toFixed(1)}k`, t('航程 / 海里', 'DISTANCE'), 'NM'],
+          [String(stats.airports), t('机场', 'AIRPORTS'), 'VISITED'],
+          [String(stats.aircraft), t('机型', 'AIRCRAFT'), 'TYPES'],
+          [String(stats.sessions), t('游戏会话', 'SESSIONS'), 'GAMES'],
+        ].map(([value, label, micro]) => `<div class="sky-stat"><small>${micro}</small><strong>${value}</strong><span>${label}</span></div>`).join('')}</div>
+        <div class="sky-activity">
+          <div class="sky-section-head"><span>FLIGHT ACTIVITY</span><b>${new Date().getFullYear()}</b></div>
+          <div class="sky-bars">${bars.map((bar) => `<i style="--h:${bar.height}%"><span>${bar.count || ''}</span><em>${bar.label}</em></i>`).join('')}</div>
+        </div>`;
 
-    return `<div class="cockpit-home">
-      <header class="home-hero">
-        <div>
-          <div class="home-eyebrow">${icon('home', 12)} HOME / FLIGHT DECK</div>
-          <h1>${t('从地面开始，', 'From the ground,')}<span>${t('继续你的航迹。', 'keep your track going.')}</span></h1>
-          <p>${t('准备好下一次起飞，或从历史航迹里找回一段天空。', 'Prepare the next departure, or revisit a piece of sky from your archive.')}</p>
-        </div>
-        <div class="home-hero-stats">
-          <div><small>THIS WEEK</small><strong>${String(allFlights.length ? Math.min(9, allFlights.length) : 0).padStart(2, '0')}<em>${t('航段', 'sorties')}</em></strong></div>
-          <div><small>AIRBORNE</small><strong>${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}<em>h</em></strong></div>
-        </div>
-      </header>
-
-      <div class="home-layout">
-        <section class="home-launch-card">
-          <div class="home-card-head">
-            <span>SIMULATOR / LAUNCH</span>
-            <span class="home-link-status ${telemetry.connected ? 'is-on' : ''}"><i></i>${telemetry.connected ? 'SIMCONNECT' : 'STANDBY'}</span>
-          </div>
-
-          <div class="home-sim-tabs">${familyOptions}</div>
-
-          ${active ? `
-            <div class="home-game-title">${esc(active.title)}</div>
-            <div class="home-game-sub"><i></i>${esc(this.gameSubtitle(active))} <span>·</span> ${t('已检测', 'detected')}</div>
-
-            <div class="launch-radar">
-              <div class="launch-radar-rings"></div>
-              <div class="launch-radar-sweep"></div>
-              <div class="launch-radar-label">SIMCONNECT / MANUAL</div>
-              <div class="launch-radar-meta"><b>${family === 'msfs' ? 'MSFS 2024' : 'X-PLANE 12'}</b><span>${telemetry.connected ? t('实时数据已连接', 'LIVE DATA LINK') : t('等待模拟器', 'WAITING FOR SIM')}</span></div>
-              <div class="launch-plane">${icon('navigation', 44)}</div>
-              <div class="launch-radar-bottom">
-                <span>${live.active ? t('正在记录本段航程', 'RECORDING THIS FLIGHT') : t('准备起飞', 'READY FOR DEPARTURE')}</span>
-                <small>${active.source === 'steam' ? 'STEAM / ' : ''}${esc(active.path ? 'LOCAL' : 'SIM')}</small>
-              </div>
-            </div>
-
-            <div class="home-metrics">
-              <div><small>DATA LINK</small><strong class="${telemetry.connected ? 'is-good' : ''}"><i></i>${telemetry.connected ? t('已连接', 'CONNECTED') : t('待连接', 'WAITING')}</strong></div>
-              <div><small>FLIGHT PLAN</small><strong>${nextFlight ? '1 ACTIVE' : '—'}</strong></div>
-              <div><small>HISTORY</small><strong>${allFlights.length} <em>legs</em></strong></div>
-            </div>
-
-            ${nextFlight ? `<div class="home-next">
-              <div class="home-next-head"><span>UP NEXT / ${t('待飞航段', 'NEXT SECTOR')}</span><b>${esc(statusText(nextFlight.status))}</b></div>
-              <div class="home-next-route"><code>${esc(airportCode(nextFlight.origin))}</code><span></span><code>${esc(airportCode(nextFlight.destination))}</code></div>
-              <div class="home-next-meta">${esc(flightCode(nextFlight))} <span>·</span> ${esc(nextFlight.aircraft?.name || nextFlight.aircraft?.icao || '—')} <span>·</span> ${esc(formatDuration(nextFlight.blockMinutes, 'compact'))}</div>
-            </div>` : ''}
-
-            <div class="home-preflight">
-              <div class="home-preflight-head"><span>PRE-FLIGHT CHECK</span><b>${telemetry.connected ? 'READY' : 'STANDBY'}</b></div>
-              <div class="home-preflight-row"><i>✓</i><span>${t('SimBrief 计划', 'SimBrief plan')}</span><em>${nextFlight ? esc(flightCode(nextFlight)) : t('未导入', 'not imported')}</em><strong>${nextFlight ? 'SYNCED' : '—'}</strong></div>
-              <div class="home-preflight-row"><i>✓</i><span>${t('自动安装遥测', 'Telemetry components')}</span><em>${this.app.settings.autoInstallBridges === false ? t('已关闭', 'disabled') : t('启动时检查', 'checked at launch')}</em><strong>${this.app.settings.autoInstallBridges === false ? 'OFF' : 'ON'}</strong></div>
-              <div class="home-preflight-row"><i>${telemetry.connected ? '✓' : '·'}</i><span>${t('SimConnect / UDP', 'SimConnect / UDP')}</span><em>${telemetry.connected ? t('已连接', 'connected') : t('等待游戏', 'waiting for sim')}</em><strong>${telemetry.connected ? 'LIVE' : 'WAIT'}</strong></div>
-            </div>
-
-            <div class="home-launch-actions">
-              <button class="home-launch-btn" type="button" data-home-action="launch">
-                <span class="home-play">${icon('play', 18)}</span>
-                <span><b>${t('启动模拟飞行', 'Launch simulator')}</b><small>LAUNCH ${esc(active.title).toUpperCase()}</small></span>
-                <span class="home-launch-arrow">↗</span>
-              </button>
-              <div class="home-quick-actions">
-                <button type="button" data-home-action="import">${icon('download', 13)} ${t('导入 SimBrief', 'Import SimBrief')}</button>
-                <button type="button" data-home-action="create">${icon('plus', 13)} ${t('新建计划', 'New plan')}</button>
-              </div>
-            </div>
-          ` : `<div class="home-game-empty">
-            <span class="home-empty-icon">${icon('gamepad', 28)}</span>
-            <h2>${t('尚未检测到模拟器', 'No simulator detected')}</h2>
-            <p>${t('扫描游戏本体后，即可从首页启动；导入计划并手动「开始记录」后写入飞行数据。', 'Scan for your simulator to launch it from Home. Import a plan and confirm Start Recording to log flight data.')}</p>
-            <div class="home-empty-actions">
-              <button class="btn btn-primary" type="button" data-home-action="scan">${icon('scan', 14)} ${t('全盘搜索', 'Scan drives')}</button>
-              <button class="btn btn-secondary" type="button" data-home-action="pick">${icon('folder', 14)} ${t('手动选择', 'Choose manually')}</button>
-            </div>
-          </div>`}
-        </section>
-
-        <section class="home-history-card">
-          <div class="home-history-head">
-            <div>
-              <div class="home-eyebrow">${icon('archive', 12)} FLIGHT ARCHIVE</div>
-              <h2>${t('历史航迹', 'Flight history')}</h2>
-              <p>${t('最近完成的航段，按落地时间排序', 'Recent completed sectors, newest first')}</p>
-            </div>
-            <button class="home-text-link" type="button" data-home-action="log">${t('查看全部', 'View all')} <span>↗</span></button>
-          </div>
-
-          <div class="home-totals">
-            <div><small>${t('航段', 'SECTORS')} <em>ALL TIME</em></small><strong>${allFlights.length}<span>${t('段', 'legs')}</span></strong></div>
-            <div><small>${t('飞行时间', 'BLOCK TIME')} <em>LOGGED</em></small><strong>${Math.floor(totalMinutes / 60)}<span>h</span> ${String(totalMinutes % 60).padStart(2, '0')}<span>m</span></strong></div>
-            <div><small>${t('累计航程', 'DISTANCE')} <em>NM</em></small><strong>${Math.round(totalDistance).toLocaleString('en-US')}<span>nm</span></strong></div>
-          </div>
-
-          <div class="home-list-head"><span>DATE</span><span>FLIGHT / AIRCRAFT</span><span>ROUTE</span><span>BLOCK</span><span>DIST</span><span>STATUS</span><span></span></div>
-          <div class="home-flight-list">
-            ${flights.length ? flights.map((flight) => {
-              const status = flight.status === 'flown' ? '已完成' : statusText(flight.status);
-              return `<button class="home-flight-row" type="button" data-flight-id="${esc(flight.id)}">
-                <span class="home-flight-date">${esc(dateLabel(flight))}<small>${yearLabel(flight)}</small></span>
-                <span class="home-flight-ident"><b>${esc(flightCode(flight))}</b><small>${esc(flight.aircraft?.name || flight.aircraft?.icao || '—')}</small></span>
-                <span class="home-flight-route"><code>${esc(airportCode(flight.origin))}</code><i></i><em></em><i></i><code>${esc(airportCode(flight.destination))}</code></span>
-                <span class="home-flight-block">${esc(formatDuration(flight.blockMinutes, 'compact'))}</span>
-                <span class="home-flight-dist">${esc(formatDistance(flight.distanceNm, 'nm'))}</span>
-                <span class="home-flight-status ${statusClass(flight.status)}"><i></i>${esc(status)}</span>
-                <span class="home-flight-arrow">›</span>
-              </button>`;
-            }).join('') : `<div class="home-empty-history">
-              <span>${icon('archive', 22)}</span>
-              <strong>${t('还没有历史航段', 'No flight history yet')}</strong>
-              <p>${t('导入第一份 SimBrief 计划，开始留下航迹。', 'Import your first SimBrief plan to start a track.')}</p>
-              <button class="btn btn-secondary" type="button" data-home-action="import">${icon('plus', 14)} ${t('导入计划', 'Import a plan')}</button>
-            </div>`}
-          </div>
-
-          <div class="home-history-foot"><span><i></i> ${t('数据保存在本机，不与云端同步', 'Stored locally, never synced to the cloud')}</span><b>${allFlights.length} SECTORS · SKYLOG 1.3.0</b></div>
-        </section>
+    return `<div class="sky-home" style="--world-map:url('${worldDark}')">
+      <div class="sky-home-map" aria-hidden="true"></div>
+      <div class="sky-network" aria-hidden="true">
+        <svg viewBox="0 0 1440 900" preserveAspectRatio="none">
+          <g fill="none" stroke="#9b8ab9" stroke-opacity=".18" stroke-width="1">
+            <path d="M246 467 Q730 225 1207 481"/><path d="M246 467 Q700 340 1207 481"/><path d="M424 433 Q870 300 1207 481"/>
+            <path d="M718 370 Q950 300 1207 481"/><path d="M718 370 Q850 445 1176 520"/><path d="M754 380 Q950 390 1207 481"/>
+            <path d="M941 507 Q1060 430 1176 520"/><path d="M1176 520 Q1220 520 1280 459"/><path d="M1176 520 Q1200 650 1325 758"/>
+            <path d="M424 433 Q500 600 534 709"/><path d="M534 709 Q620 700 794 758"/><path d="M718 370 Q750 560 794 758"/>
+            <path d="M246 467 Q330 560 369 426"/><path d="M369 426 Q500 340 754 380"/><path d="M941 507 Q900 620 794 758"/>
+          </g>
+          <path d="M718 370 Q985 262 1207 481" fill="none" stroke="#a78bff" stroke-opacity=".85" stroke-width="2"/>
+          <g fill="#b9a4ff"><circle cx="1207" cy="481" r="4"/><circle cx="718" cy="370" r="4"/><circle cx="246" cy="467" r="3"/><circle cx="424" cy="433" r="3"/><circle cx="941" cy="507" r="3"/><circle cx="1176" cy="520" r="3"/><circle cx="1325" cy="758" r="3"/><circle cx="534" cy="709" r="3"/></g>
+        </svg>
       </div>
+      <div class="sky-map-badge"><i></i><span>GLOBAL NETWORK</span><b>LIVE</b></div>
+      <div class="sky-map-caption"><span>SKYLOG / WORLD VIEW</span><span>Natural Earth · local vector data</span></div>
+
+      <aside class="sky-profile-panel">
+        <div class="sky-profile-cover">
+          <div class="sky-cover-orbit"></div>
+          <span>FLIGHT DECK / HOME</span>
+          <span class="sky-cover-icons">${icon('expand', 12)}${icon('x', 12)}</span>
+        </div>
+        <div class="sky-avatar">${icon('navigation', 28)}</div>
+        <div class="sky-profile-body">
+          <div class="sky-identity">
+            <div><h1>Captain WYK</h1><small>PILOT ${esc(pilotId)}  ·  SHANGHAI</small></div>
+            <button type="button" data-home-action="settings">${t('编辑', 'EDIT')}</button>
+          </div>
+          <p class="sky-tagline">${t('把每一次起飞，都留在地图上。', 'Every departure becomes a track on the map.')}</p>
+          <div class="sky-section-head"><span>TOP ROUTES</span><small>${t('常飞航路', 'FREQUENT')}</small><button type="button" data-home-action="log">${t('查看全部', 'VIEW ALL')} →</button></div>
+          <div class="sky-route-grid">${routeCards}</div>
+          <div class="sky-tabs">${tabs.map(([key, label]) => `<button type="button" class="${this.profileTab === key ? 'is-active' : ''}" data-profile-tab="${key}">${label}</button>`).join('')}</div>
+          <div class="sky-tab-content">${tabContent}</div>
+          <button class="sky-launch" type="button" data-home-action="${active ? 'launch' : 'scan'}">
+            <span class="sky-launch-icon">${icon(active ? 'play' : 'scan', 17)}</span>
+            <span><b>${active ? t('启动模拟飞行', 'LAUNCH SIMULATOR') : t('扫描模拟器', 'SCAN FOR SIMULATOR')}</b><small>${active ? esc(active.title) : t('未检测到游戏', 'NO SIMULATOR')}</small></span>
+            <span class="sky-launch-state">${live.active ? t('记录中', 'RECORDING') : (active ? 'MSFS 2024 · READY' : 'SCAN')} ↗</span>
+          </button>
+        </div>
+      </aside>
+
+      <section class="sky-map-content">
+        <div class="sky-map-tools">
+          ${['user', 'play', 'calendar', 'layers', 'settings'].map((name) => `<button type="button" data-home-action="${name === 'settings' ? 'settings' : name === 'play' ? 'launch' : name === 'calendar' ? 'log' : name === 'user' ? 'settings' : 'log'}" title="${name}">${icon(name, 16)}</button>`).join('')}
+        </div>
+        <div class="sky-next-card">
+          <div class="sky-next-top"><span>NEXT FLIGHT / CONTINUE</span><b>${live.active ? 'RECORDING' : 'READY'}</b></div>
+          ${nextFlight ? `<button class="sky-next-route" type="button" data-flight-id="${esc(nextFlight.id)}"><code>${esc(airportCode(nextFlight.origin))}</code><span>→</span><code>${esc(airportCode(nextFlight.destination))}</code></button>
+            <div class="sky-next-meta">${esc(flightCode(nextFlight))} · ${esc(nextFlight.aircraft?.name || nextFlight.aircraft?.icao || '—')} · ${esc(formatDuration(nextFlight.blockMinutes, 'compact'))}</div>
+            <div class="sky-next-actions"><button type="button" data-flight-id="${esc(nextFlight.id)}">${t('查看航段', 'VIEW LEG')}</button><button type="button" data-home-action="map">${t('地图', 'MAP')} ↗</button></div>`
+            : `<div class="sky-next-empty">${t('导入计划后显示下一段航程', 'Import a plan to show your next leg')}</div><div class="sky-next-actions"><button type="button" data-home-action="import">${t('导入 SimBrief', 'IMPORT SIMBRIEF')}</button></div>`}
+        </div>
+        <div class="sky-home-hint"><span>${t('航迹贯穿每一次起飞与落地', 'A track from every departure to every arrival')}</span><span>${stats.flights} SECTORS · ${Math.floor(stats.minutes / 60)} HRS</span></div>
+      </section>
     </div>`;
   }
 
@@ -233,10 +243,9 @@ export class LaunchPage {
     if (this.bound) return;
     this.bound = true;
     this.root.addEventListener('click', async (event) => {
-      const familyButton = event.target.closest('[data-home-family]');
-      if (familyButton) {
-        this.familyPinned = true;
-        this.selectedFamily = familyButton.dataset.homeFamily;
+      const tab = event.target.closest('[data-profile-tab]');
+      if (tab) {
+        this.profileTab = tab.dataset.profileTab;
         this.update();
         return;
       }
@@ -251,6 +260,8 @@ export class LaunchPage {
       else if (action === 'import') this.app.openImport();
       else if (action === 'create') this.app.openCreate();
       else if (action === 'log') this.app.navigate('log');
+      else if (action === 'map') this.app.navigate('map');
+      else if (action === 'settings') this.app.navigate('settings');
       else if (action === 'scan') await this.app.scanAllGames({ force: true });
       else if (action === 'pick') await this.app.pickGame();
     });

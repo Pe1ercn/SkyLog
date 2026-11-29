@@ -102,6 +102,7 @@ export class App {
     this.recordingTimer = null;
     this.telemetryLoadedFor = null;
     this.telemetryRenderTimer = null;
+    this.clockTimer = null;
     this.downloadUnsubscribe = null;
   }
 
@@ -136,6 +137,7 @@ export class App {
       window.addEventListener('hashchange', () => this.showRoute(this.routeFromHash()));
       this.bindGlobalEvents();
       this.bindShortcuts();
+      this.startClock();
       if (!this.settings.legalAccepted || this.settings.legalVersion !== LEGAL_VERSION) {
         setTimeout(() => openLegal(this, { firstRun: true }), 450);
       } else if (!this.settings.appreciationSeen) {
@@ -155,6 +157,18 @@ export class App {
     document.body.classList.toggle('no-animations', this.library?.settings?.animations === false);
   }
 
+  startClock() {
+    const update = () => {
+      const el = this.root.querySelector('#utc-clock');
+      if (!el) return;
+      const now = new Date();
+      el.textContent = `${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}Z`;
+    };
+    update();
+    if (this.clockTimer) clearInterval(this.clockTimer);
+    this.clockTimer = setInterval(update, 30000);
+  }
+
   renderShell() {
     this.root.innerHTML = `
       <div class="theme-backdrop" id="theme-backdrop" aria-hidden="true"></div>
@@ -166,6 +180,8 @@ export class App {
             <span class="titlebar-cn">航迹</span>
           </div>
           <div class="titlebar-drag" aria-hidden="true"></div>
+          <button class="global-search" type="button" data-action="global-search">${icon('search', 14)}<span>搜索航班、机场或用户</span><kbd>⌘ K</kbd></button>
+          <div class="titlebar-clock"><span id="utc-clock">--:--Z</span><i></i><b id="titlebar-live">STANDBY</b></div>
           <button class="titlebar-support" type="button" data-action="appreciation">${icon('heart', 13)}<span>我已赞赏</span></button>
           <div class="recording-pill" id="recording-pill" hidden>
             <span class="recording-pill-dot"></span>
@@ -269,6 +285,9 @@ export class App {
           this.launchGame();
         } else if (actionButton.dataset.action === 'stop-recording') {
           this.stopTracking();
+        } else if (actionButton.dataset.action === 'global-search') {
+          this.navigate('log');
+          setTimeout(() => this.pages.get('log')?.focusSearch?.(), 220);
         } else if (actionButton.dataset.action === 'detect-game' || actionButton.dataset.action === 'scan-games') {
           this.scanAllGames({ force: true });
         } else if (actionButton.dataset.action === 'create-simbrief') {
@@ -614,9 +633,11 @@ export class App {
   syncRecordingIndicator() {
     const pill = this.root.querySelector('#recording-pill');
     const label = this.root.querySelector('#recording-pill-label');
+    const live = this.root.querySelector('#titlebar-live');
     if (!pill) return;
     const active = Boolean(this.liveTelemetry.active);
     pill.hidden = !active;
+    if (live) live.textContent = active ? 'LIVE' : 'STANDBY';
     document.body.classList.toggle('is-recording', active);
     if (!active) {
       if (this.recordingTimer) clearInterval(this.recordingTimer);

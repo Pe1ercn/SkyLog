@@ -2,13 +2,13 @@
 
 > 把每一次起飞，都留在地图上。
 
-SkyLog 航迹是一款面向微软模拟飞行与 X-Plane 玩家的桌面飞行计划与飞行日志工具。它从 SimBrief 读取 OFP，把航班号、起降机场、巡航高度、航路、机型和性能数据整理成可回看的记录，并在内置世界地图上画出完整航迹。v1.3.1 提供深色航电 UI、可折叠侧栏、全过程飞行数据与航段放大镜，以及手动确认开始/停止的飞行记录流程。
+SkyLog 航迹是一款面向微软模拟飞行与 X-Plane 玩家的桌面飞行计划与飞行日志工具。它从 SimBrief 读取 OFP，把航班号、起降机场、巡航高度、航路、机型和性能数据整理成可回看的记录，并在内置世界地图上画出完整航迹。v1.3.2 按 Figma 驾驶舱稿重新实现首页与全局界面，同时保留手动开始/停止、全过程遥测和航段放大镜。
 
 模拟飞行玩家通常在 SimBrief 生成计划，但计划容易散落在网页、PDF 和截图里；同一次游戏里的多个起降也不容易归档。SkyLog 想解决三件事：**计划读得进来、航线看得清楚、飞行记得下来。**
 
 ## English overview
 
-SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulator and X-Plane. It reads your latest SimBrief OFP, draws the route and waypoints on an offline world map, and keeps every leg grouped into a game session. Version 1.3.1 adds a manual start/stop recording flow, full-flight telemetry with adjacent-waypoint inspection, lazy telemetry startup, and updated Windows/macOS builds.
+SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulator and X-Plane. It reads your latest SimBrief OFP, draws the route and waypoints on an offline world map, and keeps every leg grouped into a game session. Version 1.3.2 rebuilds the Home and shell from the Figma cockpit design while retaining manual recording, full-flight telemetry and leg inspection.
 
 ## 界面
 
@@ -62,6 +62,12 @@ SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulat
 - 支持导出 JSON 备份、CSV 飞行记录，以及单个航段的原始 JSON。
 - 支持重量、距离、高度、时间显示单位和地图标签的偏好设置。
 - 日志损坏时会自动尝试从备份恢复。
+
+### Figma 驾驶舱首页（v1.3.2）
+
+- 首页使用 Figma 稿中的深色世界地图、悬浮个人面板、封面航线图形、常飞航路、统计和飞行活动。
+- 顶栏加入全局搜索、UTC 时钟与 STANDBY/LIVE 状态；主操作与导航使用紫色航电高亮。
+- 首页数据来自本地航段、航路与会话，不使用静态占位。
 
 ### 手动飞行记录（v1.3.1）
 
@@ -177,6 +183,7 @@ SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulat
 ## 测试状态
 
 - 56 项单元测试全部通过，覆盖全盘游戏搜索、Steam App ID、主题/兑换码、计划解析、地理计算、游戏路径分类、SimBrief 草稿 URL、会话分组、地图数据、备份恢复、CSV、遥测状态机、社区路径推导、X-Plane RREF 编解码与协议文本约束。
+- v1.3.2 验证了 Figma 版首页、常飞航路、资料页签、全局搜索、UTC/STANDBY 状态及暗色页面回归；飞行记录、全过程图表和航段放大镜沿用 1.3.1 实测路径。
 - v1.3.1 验证了启动不自动续记、手动开始/停止、全过程数据、航段放大镜、停止后保存与重新载入、关闭前保存以及暗色页面回归。
 - v1.3.0 已验证 Windows 测试实例的深色首页、折叠/悬停侧栏、150ms 页面切换、航段历史列表、地图底部遥测长条图、关闭弹窗、协议首启、设置页与自动组件安装流程。
 - Windows 安装包与 macOS x64 / arm64 ZIP 在最终构建后提供；macOS 包只做结构与版本校验，未在原生 macOS 启动。
@@ -184,6 +191,7 @@ SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulat
 
 ## 更新日志
 
+- [SkyLog 1.3.2 更新内容 / What's New](docs/releases/v1.3.2.md)
 - [SkyLog 1.3.1 更新内容 / What's New](docs/releases/v1.3.1.md)
 - [SkyLog 1.3.0 更新内容 / What's New](docs/releases/v1.3.0.md)
 - [SkyLog 1.2.1 更新内容 / What's New](docs/releases/v1.2.1.md)
