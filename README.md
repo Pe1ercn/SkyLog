@@ -2,13 +2,13 @@
 
 > 把每一次起飞，都留在地图上。
 
-SkyLog 航迹是一款面向微软模拟飞行与 X-Plane 玩家的桌面飞行计划与飞行日志工具。它从 SimBrief 读取 OFP，把航班号、起降机场、巡航高度、航路、机型和性能数据整理成可回看的记录，并在内置世界地图上画出完整航迹。v1.3.0 提供全新的深色航电 UI、可折叠侧栏、自动组件安装与游戏唤起、全宽遥测长条图，以及关闭到托盘、使用协议与免责声明。
+SkyLog 航迹是一款面向微软模拟飞行与 X-Plane 玩家的桌面飞行计划与飞行日志工具。它从 SimBrief 读取 OFP，把航班号、起降机场、巡航高度、航路、机型和性能数据整理成可回看的记录，并在内置世界地图上画出完整航迹。v1.3.1 提供深色航电 UI、可折叠侧栏、全过程飞行数据与航段放大镜，以及手动确认开始/停止的飞行记录流程。
 
 模拟飞行玩家通常在 SimBrief 生成计划，但计划容易散落在网页、PDF 和截图里；同一次游戏里的多个起降也不容易归档。SkyLog 想解决三件事：**计划读得进来、航线看得清楚、飞行记得下来。**
 
 ## English overview
 
-SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulator and X-Plane. It reads your latest SimBrief OFP, draws the route and waypoints on an offline world map, and keeps every leg grouped into a game session. Version 1.3.0 adds a dark cockpit UI, hover-expanding icon rail, 150 ms page fades, automatic simulator component installation and launch, a full-width telemetry strip, tray close behaviour, and in-app terms/disclaimer.
+SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulator and X-Plane. It reads your latest SimBrief OFP, draws the route and waypoints on an offline world map, and keeps every leg grouped into a game session. Version 1.3.1 adds a manual start/stop recording flow, full-flight telemetry with adjacent-waypoint inspection, lazy telemetry startup, and updated Windows/macOS builds.
 
 ## 界面
 
@@ -62,6 +62,13 @@ SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulat
 - 支持导出 JSON 备份、CSV 飞行记录，以及单个航段的原始 JSON。
 - 支持重量、距离、高度、时间显示单位和地图标签的偏好设置。
 - 日志损坏时会自动尝试从备份恢复。
+
+### 手动飞行记录（v1.3.1）
+
+- 启动应用不会自动续记上一条航段；遥测源只在手动开始记录后启动。
+- 导入 SimBrief 计划后选择「还未飞」，再确认「开始记录」才会采样。
+- 顶部记录条和地图页都提供「停止记录」；直接退出应用会先停止并保存。
+- 全过程图表使用完整采样，而不是最近 900 点；放大镜可按相邻航点选择航段，只看该段的高度、速度、航向和时长。
 
 ### 新首页与折叠侧栏（v1.3.0）
 
@@ -170,12 +177,14 @@ SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulat
 ## 测试状态
 
 - 56 项单元测试全部通过，覆盖全盘游戏搜索、Steam App ID、主题/兑换码、计划解析、地理计算、游戏路径分类、SimBrief 草稿 URL、会话分组、地图数据、备份恢复、CSV、遥测状态机、社区路径推导、X-Plane RREF 编解码与协议文本约束。
+- v1.3.1 验证了启动不自动续记、手动开始/停止、全过程数据、航段放大镜、停止后保存与重新载入、关闭前保存以及暗色页面回归。
 - v1.3.0 已验证 Windows 测试实例的深色首页、折叠/悬停侧栏、150ms 页面切换、航段历史列表、地图底部遥测长条图、关闭弹窗、协议首启、设置页与自动组件安装流程。
 - Windows 安装包与 macOS x64 / arm64 ZIP 在最终构建后提供；macOS 包只做结构与版本校验，未在原生 macOS 启动。
 - X-Plane UDP 使用本地模拟 RREF 响应器验证；真实 X-Plane 环境建议再次确认 UDP 端口设置。MSFS 的 `exe.xml` 自动唤起需要在打包版上生效。
 
 ## 更新日志
 
+- [SkyLog 1.3.1 更新内容 / What's New](docs/releases/v1.3.1.md)
 - [SkyLog 1.3.0 更新内容 / What's New](docs/releases/v1.3.0.md)
 - [SkyLog 1.2.1 更新内容 / What's New](docs/releases/v1.2.1.md)
 - [SkyLog 1.2.0 更新内容 / What's New](docs/releases/v1.2.0.md)

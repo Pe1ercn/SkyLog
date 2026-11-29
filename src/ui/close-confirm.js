@@ -33,7 +33,7 @@ export function openClosePrompt(app, options = {}) {
           button.classList.toggle('is-selected', button.dataset.closeAction === selected);
         });
       };
-      node.addEventListener('click', (event) => {
+      node.addEventListener('click', async (event) => {
         const target = event.target.closest('[data-close-action]');
         if (!target) return;
         const action = target.dataset.closeAction;
@@ -51,8 +51,19 @@ export function openClosePrompt(app, options = {}) {
         if (action === 'confirm') {
           handled = true;
           const save = Boolean(node.querySelector('#close-save-choice')?.checked);
-          api.respondClose({ action: selected, save }).catch(() => {});
-          close();
+          const confirm = node.querySelector('[data-close-action="confirm"]');
+          if (confirm) {
+            confirm.disabled = true;
+            confirm.textContent = selected === 'quit' ? '正在保存…' : '处理中…';
+          }
+          try {
+            if (selected === 'quit' && app.liveTelemetry?.active) {
+              await app.stopTracking({ silent: true });
+            }
+          } finally {
+            await api.respondClose({ action: selected, save }).catch(() => {});
+            close();
+          }
         }
       });
     },

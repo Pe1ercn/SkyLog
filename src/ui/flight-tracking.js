@@ -13,18 +13,18 @@ export function openFlightTrackingPrompt(app, flight) {
         <p>导入的是 <strong>${flight.callsign || flight.flightNumber || '这段航班'}</strong>。如果已经完成，我可以直接把它标记为已飞；如果还没飞，我可以准备读取游戏内飞行数据。</p>
         <div class="tracking-prompt-actions">
           <button class="btn btn-secondary" type="button" data-tracking-action="flown">${icon('check', 15)} 已飞</button>
-          <button class="btn btn-primary" type="button" data-tracking-action="not-flown">${icon('play', 15)} 还没飞</button>
+          <button class="btn btn-primary" type="button" data-tracking-action="not-flown">${icon('play', 15)} 还未飞</button>
         </div>
       </div>`;
     } else if (step === 'ask') {
       host.innerHTML = `<div class="tracking-prompt">
         <span class="tracking-prompt-icon">${icon('gauge', 25)}</span>
-        <h3>是否读取飞行数据？</h3>
-        <p>SkyLog 可以安装一个小型遥测插件到游戏社区文件夹，读取速度、高度、航向和飞行轨迹，并在飞行结束后生成地图轨迹和速度 / 高度 / 航向图表。</p>
-        <div class="tracking-note">${icon('info', 15)} 第一次使用会安装插件；如果找不到社区文件夹，会请你手动选择。</div>
+        <h3>准备记录这次航段</h3>
+        <p>SkyLog 只会在你手动确认后开始记录。进入模拟器后，点击下方「开始记录」，速度、高度、航向和轨迹会写入本机。</p>
+        <div class="tracking-note">${icon('info', 15)} 记录期间可在顶部或地图页随时「停止记录」；关闭应用也会停止并保存。</div>
         <div class="tracking-prompt-actions">
-          <button class="btn btn-secondary" type="button" data-tracking-action="later">稍后</button>
-          <button class="btn btn-primary" type="button" data-tracking-action="start">${icon('gauge', 15)} 开始读取</button>
+          <button class="btn btn-secondary" type="button" data-tracking-action="later">暂不记录</button>
+          <button class="btn btn-primary" type="button" data-tracking-action="start">${icon('play', 15)} 开始记录</button>
         </div>
       </div>`;
     } else if (step === 'installing') {

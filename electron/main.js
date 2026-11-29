@@ -64,6 +64,7 @@ let xplaneUdp = null;
 let tray = null;
 let isQuitting = false;
 let closePromptOpen = false;
+let quitFlushTimer = null;
 let downloads = null;
 
 const gotLock = app.requestSingleInstanceLock();
@@ -157,7 +158,19 @@ function showMainWindow() {
 
 function quitForReal() {
   isQuitting = true;
+  if (quitFlushTimer) clearTimeout(quitFlushTimer);
+  quitFlushTimer = null;
   app.quit();
+}
+
+function requestQuitWithFlush() {
+  if (!mainWindow || isQuitting) {
+    quitForReal();
+    return;
+  }
+  sendEvent('app:quit-request');
+  if (quitFlushTimer) clearTimeout(quitFlushTimer);
+  quitFlushTimer = setTimeout(quitForReal, 2500);
 }
 
 async function autoInstallBridges(options = {}) {
@@ -195,7 +208,7 @@ function createTray() {  if (tray) return;
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: '打开 SkyLog', click: showMainWindow },
       { type: 'separator' },
-      { label: '退出', click: quitForReal },
+      { label: '退出', click: requestQuitWithFlush },
     ]));
     tray.on('click', showMainWindow);
   } catch (error) {
@@ -207,7 +220,7 @@ function requestWindowClose() {
   const settings = store?.getLibrary().settings || {};
   const action = settings.closeAction === 'quit' ? 'quit' : settings.closeAction === 'tray' ? 'tray' : 'ask';
   if (settings.closePrompt === false && action !== 'ask') {
-    if (action === 'quit') quitForReal();
+    if (action === 'quit') requestQuitWithFlush();
     else hideMainWindow();
     return;
   }
@@ -669,6 +682,21 @@ function initIpc() {
       || null;
     const family = payload.family || game?.family || '';
     if (!family) throw new GameError('请先选择游戏 / Choose a game first.', 'game-not-selected');
+    const flightId = String(payload.flightId || '');
+    if (telemetrySession) {
+      if (telemetrySession.flightId === flightId && telemetrySession.family === family) {
+        return {
+          installed: true,
+          existing: true,
+          family,
+          mode: telemetrySession.transport,
+          transport: telemetrySession.transport,
+          port: telemetry?.port || TELEMETRY_PORT,
+          session: telemetrySession,
+        };
+      }
+      throw new StoreError('已有航段正在记录，请先停止记录。', 'recording-active');
+    }
     if (!telemetry) {
       telemetry = new TelemetryBridge({
         onSample: (sample) => sendEvent('telemetry:update', sample),
@@ -676,7 +704,8 @@ function initIpc() {
         logger,
       });
     }
-    await telemetry.start();
+    const bridge = await telemetry.start();
+    if (!bridge.ok) logger(`[telemetry] bridge unavailable: ${bridge.error}`);
     if (family === 'msfs') {
       if (process.platform !== 'win32') {
         throw new StoreError('MSFS SimConnect 仅支持 Windows', 'simconnect-unsupported');
@@ -690,7 +719,7 @@ function initIpc() {
       }
       simconnect.start();
       telemetrySession = {
-        flightId: String(payload.flightId || ''),
+        flightId,
         family,
         game,
         transport: 'simconnect',
@@ -731,7 +760,7 @@ function initIpc() {
       }
       xplaneUdp.start();
       telemetrySession = {
-        flightId: String(payload.flightId || ''),
+        flightId,
         family,
         game,
         transport: 'udp-rref',
@@ -756,7 +785,7 @@ function initIpc() {
       message: '不支持的游戏系列。',
     };
     telemetrySession = {
-      flightId: String(payload.flightId || ''),
+      flightId,
       family,
       game,
       startedAt: new Date().toISOString(),
@@ -775,6 +804,7 @@ function initIpc() {
     xplaneUdp?.stop();
     const session = telemetrySession;
     telemetrySession = null;
+    await telemetry?.stop();
     return { stopped: true, session };
   });
 
@@ -817,12 +847,32 @@ function initIpc() {
     };
   });
 
+  handle('telemetry:get', async (_event, { flightId } = {}) => {
+    const id = sanitizeFileName(String(flightId || ''), 'flight');
+    const file = path.join(store.userDataPath, 'telemetry', `${id}.json`);
+    if (!fs.existsSync(file)) return { flightId: id, samples: [], savedAt: null };
+    try {
+      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return {
+        flightId: id,
+        samples: Array.isArray(data.samples) ? data.samples : [],
+        savedAt: fs.statSync(file).mtime.toISOString(),
+      };
+    } catch (error) {
+      logger(`[telemetry] read failed: ${error?.message || error}`);
+      return { flightId: id, samples: [], savedAt: null };
+    }
+  });
+
   handle('telemetry:save', async (_event, { flightId, samples } = {}) => {
     const id = sanitizeFileName(String(flightId || ''), 'flight');
     const dir = path.join(store.userDataPath, 'telemetry');
     ensureDir(dir);
     const file = path.join(dir, `${id}.json`);
-    fs.writeFileSync(file, JSON.stringify({ flightId: id, samples: Array.isArray(samples) ? samples : [] }), 'utf8');
+    const temp = `${file}.tmp`;
+    const payload = JSON.stringify({ flightId: id, samples: Array.isArray(samples) ? samples : [] });
+    fs.writeFileSync(temp, payload, 'utf8');
+    fs.renameSync(temp, file);
     return { path: file, count: Array.isArray(samples) ? samples.length : 0 };
   });
 
@@ -937,28 +987,8 @@ app.whenReady().then(() => {
     logger,
     onUpdate: (task) => sendEvent('downloads:update', task),
   });
-  telemetry = new TelemetryBridge({
-    logger,
-    onSample: (sample) => sendEvent('telemetry:update', sample),
-    onSession: (event) => sendEvent('telemetry:session', event),
-  });
-  telemetry.start().then((result) => {
-    if (!result.ok) logger(`[telemetry] bridge unavailable: ${result.error}`);
-  });
-  const sourceOptions = {
-    logger,
-    onSample: (sample) => telemetry?.ingest(sample),
-    onStatus: (status) => sendEvent('telemetry:status', status),
-  };
-  const selectedFamily = store.getLibrary().settings?.game?.family;
-  if (process.platform === 'win32' && selectedFamily === 'msfs') {
-    simconnect = new SimConnectBridge(sourceOptions);
-    simconnect.start().catch((error) => logger(`[simconnect] start failed: ${error?.message || error}`));
-  }
-  if (selectedFamily === 'xplane') {
-    xplaneUdp = new XPlaneUdpBridge(sourceOptions);
-    xplaneUdp.start();
-  }
+  // Telemetry is intentionally lazy: sources start only after the user explicitly
+  // confirms "开始记录", so opening SkyLog never resumes a previous flight.
   autoInstallBridges().catch((error) => logger(`[components] background install: ${error?.message || error}`));
   if (process.platform === 'darwin') {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
@@ -971,7 +1001,7 @@ app.whenReady().then(() => {
           { role: 'hideOthers' },
           { role: 'unhide' },
           { type: 'separator' },
-          { role: 'quit' },
+          { label: '退出 SkyLog', accelerator: 'Command+Q', click: requestQuitWithFlush },
         ],
       },
       {
@@ -1005,6 +1035,11 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  if (quitFlushTimer) clearTimeout(quitFlushTimer);
+  quitFlushTimer = null;
+  telemetry?.stopFileWatch();
+  simconnect?.stop();
+  xplaneUdp?.stop();
 });
 
 app.on('window-all-closed', () => {

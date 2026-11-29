@@ -1,6 +1,27 @@
 # Changelog
 
-> English summary: SkyLog 1.3.0 is a cockpit-style redesign with a hover-expanding icon rail, 150 ms page fades, a map-free home with launch/history split, automatic simulator components and MSFS exe.xml launch, a full-width altitude/speed/heading telemetry strip, tray close behaviour, a first-run legal gate, and an in-app support QR.
+> English summary: SkyLog 1.3.1 makes flight recording explicitly user-controlled, fixes auto-resuming the previous flight on launch, loads the complete flight chart with adjacent-waypoint leg inspection, reduces idle telemetry load, and ships updated Windows and macOS builds.
+
+## [1.3.1] - 2026-11-29
+
+### Fixed
+
+- **Launching SkyLog no longer resumes the previous flight.** Telemetry sources and the HTTP bridge are now started only after the user confirms **开始记录**.
+- Importing a SimBrief plan and choosing **还未飞** now opens a preparation step; a separate **开始记录** confirmation is required before sampling begins.
+- Closing the app while recording now stops and saves the current samples before exit.
+- Saved telemetry is loaded again when reopening the map, including after an app restart.
+
+### Added
+
+- Full-flight telemetry chart using the complete sample set, with decimated drawing for very long flights.
+- **Magnifier** on the telemetry chart: select any adjacent-waypoint leg and inspect only that leg's altitude, speed, heading and duration.
+- Global recording status in the title bar, with a manual **停止记录** action available on every page.
+
+### Changed
+
+- Telemetry buffers are capped at 50,000 samples and the map/telemetry UI repaints at most roughly every 350 ms.
+- Telemetry save is atomic and the bridge is shut down when recording stops.
+- Log, download and settings surfaces were brought into the dark cockpit visual system.
 
 ## [1.3.0] - 2026-11-22
 

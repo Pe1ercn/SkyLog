@@ -1,15 +1,16 @@
 # Flight data bridge
 
-SkyLog 1.3.0 keeps a local-only telemetry bridge on `127.0.0.1:42831` and reads simulators through their own local APIs. At startup it also tries to install/repair the bundled X-Plane script and the MSFS launch hook automatically.
+SkyLog 1.3.1 keeps a local-only telemetry bridge on `127.0.0.1:42831` and reads simulators through their own local APIs. The bridge is **lazy**: opening SkyLog no longer starts a simulator source or resumes the previous flight. Import a plan, choose **还未飞**, then confirm **开始记录**.
 
 ## Microsoft Flight Simulator 2020/2024 (recommended path)
 
 SkyLog uses **SimConnect** directly from its Electron main process. No Community package, in-game panel, toolbar icon, or FlyWithLua installation is required.
 
 1. Start Microsoft Flight Simulator and load into a flight.
-2. Start SkyLog with the same Windows user account. If MSFS is the selected game, SkyLog starts the SimConnect source automatically; otherwise use **读取飞行数据** on a flight.
+2. In SkyLog, import the current SimBrief plan and choose **还未飞** → **开始记录**.
 3. Watch **设置 → 飞行数据连接** for `MSFS SimConnect · 已连接`.
 4. Steer the aircraft normally; SkyLog records latitude, longitude, altitude, indicated airspeed, heading, vertical speed, and on-ground state.
+5. Use **停止记录** in the title bar or map page when finished. The full record is saved atomically to `telemetry/<flightId>.json`. Quitting SkyLog also flushes an active recording first.
 
 ### Auto-launch from MSFS
 

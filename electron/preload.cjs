@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld('skylog', {
   setCommunityFolder: (family, folder) => invoke('community:set', { family, folder }),
   startTelemetry: (payload) => invoke('telemetry:start', payload),
   stopTelemetry: () => invoke('telemetry:stop'),
+  getTelemetry: (payload) => invoke('telemetry:get', payload),
   saveTelemetry: (payload) => invoke('telemetry:save', payload),
   getTelemetryDiagnostics: () => invoke('telemetry:diagnostics'),
   installComponents: () => invoke('components:install'),
@@ -47,6 +48,11 @@ contextBridge.exposeInMainWorld('skylog', {
     const listener = (_event, data) => callback(data);
     ipcRenderer.on('window:close-request', listener);
     return () => ipcRenderer.removeListener('window:close-request', listener);
+  },
+  onQuitRequest: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('app:quit-request', listener);
+    return () => ipcRenderer.removeListener('app:quit-request', listener);
   },
   onTelemetryStatus: (callback) => {
     const listener = (_event, data) => callback(data);

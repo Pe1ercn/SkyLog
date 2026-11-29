@@ -38,6 +38,9 @@ export class MapPage {
     this.animFrame = null;
     this.currentZoom = 2;
     this.bound = false;
+    this.chartSegment = null;
+    this.segmentPanelOpen = false;
+    this.segmentCache = null;
   }
 
   mount() {
@@ -93,7 +96,17 @@ export class MapPage {
     this.panelEl?.addEventListener('click', (event) => this.handlePanelClick(event));
     this.panelEl?.addEventListener('change', (event) => this.handlePanelChange(event));
     this.root.addEventListener('click', (event) => {
-      if (event.target.closest('[data-live-action="stop"]')) this.app.stopTracking();
+      const liveAction = event.target.closest('[data-live-action]')?.dataset.liveAction;
+      if (liveAction === 'stop') this.app.stopTracking();
+      else if (liveAction === 'segments') {
+        this.segmentPanelOpen = !this.segmentPanelOpen;
+        this.renderLiveTelemetry();
+      } else if (liveAction === 'segment') {
+        const value = event.target.closest('[data-segment]')?.dataset.segment;
+        this.chartSegment = value === '' || value === undefined ? null : Number(value);
+        this.segmentPanelOpen = false;
+        this.renderLiveTelemetry();
+      }
     });
     window.addEventListener('resize', () => this.map?.invalidateSize());
     if (typeof ResizeObserver !== 'undefined') {
@@ -113,6 +126,7 @@ export class MapPage {
       this.renderLiveTelemetry();
       this.renderLiveLayer();
       this.renderLayers(this.app.activeFlight(), { animate: !this.initialFitDone });
+      this.app.loadSavedTelemetry?.();
       if (!this.initialFitDone) {
         this.initialFitDone = true;
         setTimeout(() => this.fitActive(), 80);
@@ -354,6 +368,56 @@ export class MapPage {
     return t(pair[0], pair[1]);
   }
 
+  routeSegments(flight, samples) {
+    const waypoints = (flight?.waypoints || []).filter(
+      (point) => Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon)),
+    );
+    if (waypoints.length < 2 || !samples.length) return [];
+    const cacheKey = `${flight.id}:${waypoints.length}:${samples.length}:${samples[0]?.timestamp || ''}:${samples.at(-1)?.timestamp || ''}`;
+    if (this.segmentCache?.key === cacheKey) return this.segmentCache.segments;
+    const segments = [];
+    for (let i = 0; i < waypoints.length - 1; i += 1) {
+      const from = waypoints[i];
+      const to = waypoints[i + 1];
+      segments.push({
+        index: i,
+        from: String(from.ident || from.name || i + 1),
+        to: String(to.ident || to.name || i + 2),
+        fromPoint: from,
+        toPoint: to,
+        samples: [],
+      });
+    }
+    const nearest = (sample) => {
+      let best = 0;
+      let bestDistance = Infinity;
+      const cos = Math.cos((Number(sample.lat) * Math.PI) / 180);
+      for (let i = 0; i < segments.length; i += 1) {
+        const a = segments[i].fromPoint;
+        const b = segments[i].toPoint;
+        const ax = (Number(a.lon) - Number(sample.lon)) * cos;
+        const ay = Number(a.lat) - Number(sample.lat);
+        const bx = (Number(b.lon) - Number(sample.lon)) * cos;
+        const by = Number(b.lat) - Number(sample.lat);
+        const dx = bx - ax;
+        const dy = by - ay;
+        const lengthSq = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lengthSq));
+        const px = ax + dx * t;
+        const py = ay + dy * t;
+        const distance = px * px + py * py;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = i;
+        }
+      }
+      return best;
+    };
+    for (const sample of samples) segments[nearest(sample)].samples.push(sample);
+    this.segmentCache = { key: cacheKey, segments };
+    return segments;
+  }
+
   telemetrySeries(samples) {
     return [
       { key: 'altitudeFt', label: t('高度', 'Altitude'), unit: 'ft', color: '#67def0' },
@@ -361,8 +425,12 @@ export class MapPage {
       { key: 'headingDeg', label: t('航向', 'Heading'), unit: '°', color: '#b9a0ff' },
     ].map((series) => {
       const values = samples.map((sample) => Number(sample[series.key]) || 0);
-      const min = values.length ? Math.min(...values) : 0;
-      const max = values.length ? Math.max(...values) : 0;
+      let min = values.length ? Infinity : 0;
+      let max = values.length ? -Infinity : 0;
+      for (const value of values) {
+        if (value < min) min = value;
+        if (value > max) max = value;
+      }
       return { ...series, values, min, max, last: values.at(-1) || 0 };
     });
   }
@@ -379,12 +447,14 @@ export class MapPage {
       const top = laneIndex * laneHeight + 5;
       const usable = laneHeight - 12;
       const span = item.max - item.min || 1;
+      const stride = Math.max(1, Math.ceil(item.values.length / 1800));
       const points = item.values.length > 1
         ? item.values.map((value, index) => {
+          if (index % stride !== 0 && index !== item.values.length - 1) return null;
           const x = (index / (item.values.length - 1)) * width;
           const y = top + usable - ((value - item.min) / span) * usable;
           return `${x.toFixed(1)},${y.toFixed(1)}`;
-        }).join(' ')
+        }).filter(Boolean).join(' ')
         : `0,${(top + usable / 2).toFixed(1)} ${width},${(top + usable / 2).toFixed(1)}`;
       const area = `${points} ${width},${top + usable} 0,${top + usable}`;
       return `<g>
@@ -403,7 +473,14 @@ export class MapPage {
   renderLiveTelemetry() {
     if (!this.liveEl) return;
     const live = this.app.liveTelemetry;
-    const samples = (live?.samples || []).slice(-900);
+    const flight = this.app.activeFlight();
+    const allSamples = live?.samples || [];
+    const segments = (this.segmentPanelOpen || this.chartSegment != null)
+      ? this.routeSegments(flight, allSamples)
+      : [];
+    if (this.chartSegment != null && !segments[this.chartSegment]) this.chartSegment = null;
+    const selected = this.chartSegment != null ? segments[this.chartSegment] : null;
+    const samples = selected?.samples || allSamples;
     const last = live?.lastSample || samples.at(-1);
     const phase = this.phaseOf(last);
     const series = this.telemetrySeries(samples);
@@ -412,19 +489,37 @@ export class MapPage {
     const duration = samples.length > 1
       ? Math.max(0, Math.round((Number(samples.at(-1).timestamp) - Number(samples[0].timestamp)) / 60000))
       : 0;
+    const title = selected
+      ? `航段 · ${esc(selected.from)} → ${esc(selected.to)}`
+      : active ? t('实时飞行数据 · 全程', 'LIVE FLIGHT DATA · FULL') : t('飞行数据 · 全程', 'FLIGHT DATA · FULL');
+    const segmentTime = (seg) => {
+      if (!seg.samples.length) return '0m';
+      const minutes = Math.max(0, Math.round((Number(seg.samples.at(-1).timestamp) - Number(seg.samples[0].timestamp)) / 60000));
+      return `${minutes}m`;
+    };
+    const canInspect = allSamples.length > 1 && (flight?.waypoints || []).filter(
+      (point) => Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lon)),
+    ).length > 1;
     this.liveEl.hidden = false;
     this.liveEl.innerHTML = `<div class="telemetry-strip ${active ? 'is-live' : ''}">
       <div class="telemetry-strip-head">
         <div class="telemetry-strip-title">
           <span class="live-pulse ${active ? 'is-live' : ''}"></span>
-          <strong>${live ? (active ? t('实时飞行数据', 'LIVE FLIGHT DATA') : t('已结束 · 飞行数据', 'FLIGHT DATA · RECORDED')) : t('航路遥测', 'ROUTE TELEMETRY')}</strong>
-          <small>${samples.length ? `${samples.length} SAMPLES · ${duration} MIN · ${this.phaseLabel(phase)}` : t('高度 / 速度 / 航向', 'ALT / SPEED / HEADING')}</small>
+          <strong>${title}</strong>
+          <small>${hasData ? `${samples.length} SAMPLES · ${duration} MIN · ${this.phaseLabel(phase)}` : t('高度 / 速度 / 航向', 'ALT / SPEED / HEADING')}</small>
         </div>
         <div class="telemetry-strip-actions">
           ${hasData ? `<span class="telemetry-source">${esc(live?.source || 'SIMCONNECT')}</span>` : ''}
-          ${active ? `<button class="text-btn live-stop" type="button" data-live-action="stop">${icon('stop', 12)} ${t('结束并保存', 'End & save')}</button>` : ''}
+          ${canInspect
+            ? `<button class="text-btn live-zoom ${this.segmentPanelOpen ? 'is-open' : ''}" type="button" data-live-action="segments">${icon('search', 12)} ${t('放大镜', 'Inspect')}</button>`
+            : ''}
+          ${active ? `<button class="text-btn live-stop" type="button" data-live-action="stop">${icon('stop', 12)} ${t('停止记录', 'Stop')}</button>` : ''}
         </div>
       </div>
+      ${this.segmentPanelOpen ? `<div class="telemetry-segments">
+        <button class="telemetry-segment ${this.chartSegment == null ? 'is-active' : ''}" type="button" data-live-action="segment" data-segment="">全程 · ${allSamples.length}</button>
+        ${segments.map((seg) => `<button class="telemetry-segment ${this.chartSegment === seg.index ? 'is-active' : ''}" type="button" data-live-action="segment" data-segment="${seg.index}">${esc(seg.from)} → ${esc(seg.to)} <em>${seg.samples.length} · ${segmentTime(seg)}</em></button>`).join('')}
+      </div>` : ''}
       <div class="telemetry-strip-body">
         <div class="telemetry-legend">
           ${series.map((item) => `<div class="telemetry-legend-row">
@@ -439,7 +534,7 @@ export class MapPage {
           <div class="telemetry-chart-axis"><span>${hasData ? 'T−' + Math.max(1, duration) + 'm' : ''}</span><span>${hasData ? 'NOW' : ''}</span></div>
         </div>
       </div>
-      ${!hasData ? `<div class="telemetry-empty-hint">${icon('gauge', 13)} ${t('在航段面板点击「读取飞行数据」后，这里会绘制高度、速度与航向长条图。', 'Start flight data from the leg panel to draw altitude, speed and heading here.')}</div>` : ''}
+      ${!hasData ? `<div class="telemetry-empty-hint">${icon('gauge', 13)} ${t('导入计划并点击「开始记录」后，这里会绘制整个过程的数据。', 'Import a plan, then confirm Start Recording to draw the full flight here.')}</div>` : ''}
     </div>`;
   }
 
@@ -453,7 +548,10 @@ export class MapPage {
       this.lastLiveFlightId = live.flightId;
       this.liveFitted = false;
     }
-    const points = samples.map((sample) => [sample.lat, sample.lon]);
+    const stride = Math.max(1, Math.ceil(samples.length / 4000));
+    const points = samples
+      .filter((_, index) => index % stride === 0 || index === samples.length - 1)
+      .map((sample) => [sample.lat, sample.lon]);
     L.polyline(points, {
       color: '#20a7ff',
       weight: 3,
@@ -817,8 +915,8 @@ export class MapPage {
       <div class="map-panel-actions">
         <button class="btn btn-primary btn-block" type="button" data-panel-action="detail">${icon('file', 16)} 查看完整详情</button>
         ${this.app.liveTelemetry.active
-          ? `<button class="btn btn-secondary btn-block" type="button" data-panel-action="stop-track">${icon('stop', 15)} 结束并保存飞行数据</button>`
-          : `<button class="btn btn-secondary btn-block" type="button" data-panel-action="track">${icon('gauge', 15)} 读取飞行数据</button>`}
+          ? `<button class="btn btn-secondary btn-block" type="button" data-panel-action="stop-track">${icon('stop', 15)} 停止记录</button>`
+          : `<button class="btn btn-secondary btn-block" type="button" data-panel-action="track">${icon('play', 15)} 开始记录</button>`}
       </div>
     </div>`;
     this.renderLegend(flight);
@@ -874,10 +972,20 @@ export class MapPage {
   handlePanelChange(event) {
     const select = event.target.closest('[data-panel-action="select-flight"]');
     if (!select) return;
+    const liveFlightId = this.app.liveTelemetry.active ? this.app.liveTelemetry.flightId : '';
+    if (liveFlightId && select.value !== liveFlightId) {
+      select.value = liveFlightId;
+      return;
+    }
     this.app.state.activeFlightId = select.value;
+    this.app.telemetryLoadedFor = null;
+    this.chartSegment = null;
+    this.segmentPanelOpen = false;
+    this.segmentCache = null;
     this.renderPanel();
     this.renderLayers(this.app.activeFlight(), { animate: true });
     this.fitActive();
+    this.app.loadSavedTelemetry?.();
   }
 
   fitAll() {

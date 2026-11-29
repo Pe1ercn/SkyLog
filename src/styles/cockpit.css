@@ -755,6 +755,153 @@ body.cockpit-theme .thanks-track { display:flex; gap:28px; width:max-content; an
 body.cockpit-theme .thanks-track span { white-space:nowrap; }
 @keyframes thanks-flow { from { transform:translateX(0); } to { transform:translateX(-50%); } }
 
+/* recording lifecycle */
+.recording-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px 0 10px;
+  margin-left: auto;
+  margin-right: 14px;
+  border: 1px solid rgba(112, 228, 191, .26);
+  border-radius: 999px;
+  background: rgba(9, 37, 32, .82);
+  color: #9bead4;
+  font: 8px/1 var(--mono);
+  letter-spacing: .04em;
+  -webkit-app-region: no-drag;
+}
+.recording-pill[hidden] { display: none; }
+.recording-pill-dot { width: 6px; height: 6px; border-radius: 50%; background: #70e4bf; box-shadow: 0 0 0 3px rgba(112,228,191,.12); animation: recording-pulse 1.8s infinite; }
+.recording-pill-label { white-space: nowrap; }
+.recording-pill button { border: 0; border-radius: 999px; background: rgba(112,228,191,.12); color: #b8f3e4; padding: 4px 8px; font: 8px var(--zh); cursor: pointer; }
+.recording-pill button:hover { background: rgba(112,228,191,.22); }
+@keyframes recording-pulse { 0%,100% { opacity: .7; } 50% { opacity: 1; } }
+
+.telemetry-strip-actions { display: flex; align-items: center; gap: 12px; }
+.live-zoom { display: inline-flex; align-items: center; gap: 4px; color: #b9a6ff !important; }
+.live-zoom.is-open { color: #fff !important; }
+.telemetry-segments {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 8px 0 10px;
+  scrollbar-width: thin;
+}
+.telemetry-segment {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 1px solid rgba(142,198,218,.14);
+  border-radius: 6px;
+  background: rgba(9,22,31,.75);
+  color: #8998aa;
+  font: 8px var(--mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.telemetry-segment em { color: #68788b; font-style: normal; font-size: 7px; }
+.telemetry-segment:hover, .telemetry-segment.is-active { border-color: rgba(154,131,255,.55); color: #d8cff8; background: rgba(72,59,139,.2); }
+.telemetry-segment.is-active em { color: #ae9df2; }
+body.cockpit-theme .telemetry-dock { padding-top: 8px; }
+
+@media (max-width: 760px) {
+  .recording-pill { position: fixed; top: 50px; right: 14px; margin: 0; z-index: 70; }
+  .recording-pill-label { max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* final dark surfaces for legacy light panels */
+body.cockpit-theme .session-card {
+  opacity: 1 !important;
+  animation: none !important;
+  background: linear-gradient(155deg, rgba(10, 32, 45, .96), rgba(5, 20, 31, .96)) !important;
+}
+body.cockpit-theme .session-head {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--session-color) 5%, #0f1b26), #0f1b26) !important;
+}
+body.cockpit-theme .leg-table-head {
+  background: rgba(5, 20, 31, .82) !important;
+  color: #7f8d9f !important;
+}
+body.cockpit-theme .leg-row { background: rgba(8, 22, 32, .38) !important; }
+body.cockpit-theme .session-title-copy em,
+body.cockpit-theme .session-metrics em { color: #8290a2 !important; }
+body.cockpit-theme .session-metrics strong { color: #cbd3df !important; }
+body.cockpit-theme .download-path-bar {
+  background: rgba(8, 25, 36, .88) !important;
+  border-color: rgba(142, 198, 218, .16) !important;
+  color: #9aa8ba !important;
+}
+body.cockpit-theme .download-path-bar code { color: #d4dbe5 !important; }
+body.cockpit-theme .download-filters .segmented {
+  background: rgba(8, 25, 36, .82) !important;
+  border-color: rgba(142, 198, 218, .14) !important;
+}
+body.cockpit-theme .download-filters .segmented button {
+  color: #8896a8 !important;
+  background: transparent !important;
+}
+body.cockpit-theme .download-filters .segmented button.is-active {
+  color: #c9f5f0 !important;
+  background: rgba(42, 157, 184, .22) !important;
+}
+body.cockpit-theme .download-source-note { color: #7f8c9e !important; }
+body.cockpit-theme .local-note {
+  background: rgba(5, 22, 32, .7) !important;
+  border: 1px solid var(--line) !important;
+  color: #9aa8ba !important;
+}
+body.cockpit-theme .settings-card .download-target,
+body.cockpit-theme .download-target {
+  background: rgba(8, 25, 36, .88) !important;
+  border-color: rgba(142, 198, 218, .16) !important;
+  color: #d4dbe5 !important;
+}
+body.cockpit-theme .segmented { border-color: rgba(142, 198, 218, .14) !important; }
+body.cockpit-theme .segmented button {
+  color: #8290a2 !important;
+  background: transparent !important;
+}
+body.cockpit-theme .segmented button.is-active {
+  color: #d9f5f1 !important;
+  background: rgba(42, 157, 184, .22) !important;
+}
+body.cockpit-theme .filter-chip {
+  color: #8997a9 !important;
+  border-color: rgba(142, 198, 218, .16) !important;
+  background: rgba(8, 25, 36, .7) !important;
+}
+body.cockpit-theme .filter-chip.is-active,
+body.cockpit-theme .filter-chip:hover {
+  color: #d7f5f1 !important;
+  border-color: rgba(103, 222, 240, .32) !important;
+  background: rgba(42, 157, 184, .18) !important;
+}
+body.cockpit-theme .download-card .btn-ghost,
+body.cockpit-theme .download-card .btn-secondary {
+  color: #b8c2d0 !important;
+  border-color: rgba(142, 198, 218, .18) !important;
+  background: rgba(8, 25, 36, .72) !important;
+}
+body.cockpit-theme .download-card .btn-ghost:disabled,
+body.cockpit-theme .download-card .btn-secondary:disabled {
+  color: #69778a !important;
+  background: rgba(5, 17, 26, .55) !important;
+}
+body.cockpit-theme .local-note {
+  background: rgba(5, 22, 32, .72) !important;
+  border: 1px solid rgba(142, 198, 218, .14) !important;
+  color: #9aa8ba !important;
+}
+body.cockpit-theme .storage-row {
+  border-color: rgba(142, 198, 218, .12) !important;
+  background: rgba(8, 25, 36, .72) !important;
+}
+body.cockpit-theme .storage-row code { color: #d4dbe5 !important; }
+
 @media (max-width: 1180px) {
   body.cockpit-theme .home-layout { grid-template-columns: 1fr; }
   body.cockpit-theme .home-history-card { min-height: 420px; }

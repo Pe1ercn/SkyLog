@@ -93,11 +93,15 @@ export class App {
     this.telemetryUnsubscribe = null;
     this.telemetryStatusUnsubscribe = null;
     this.closeUnsubscribe = null;
+    this.quitUnsubscribe = null;
     this.telemetryStatus = {
       msfs: { state: 'idle', connected: false },
       xplane: { state: 'idle', connected: false },
     };
-    this.autoTrackingSuppressed = false;
+    this.recordingStartedAt = null;
+    this.recordingTimer = null;
+    this.telemetryLoadedFor = null;
+    this.telemetryRenderTimer = null;
     this.downloadUnsubscribe = null;
   }
 
@@ -163,6 +167,11 @@ export class App {
           </div>
           <div class="titlebar-drag" aria-hidden="true"></div>
           <button class="titlebar-support" type="button" data-action="appreciation">${icon('heart', 13)}<span>我已赞赏</span></button>
+          <div class="recording-pill" id="recording-pill" hidden>
+            <span class="recording-pill-dot"></span>
+            <span class="recording-pill-label" id="recording-pill-label">记录中 00:00</span>
+            <button type="button" data-action="stop-recording">停止记录</button>
+          </div>
           <div class="titlebar-meta">
             <span class="titlebar-dot"></span>
             <span>本地飞行日志</span>
@@ -258,6 +267,8 @@ export class App {
           this.openImport();
         } else if (actionButton.dataset.action === 'launch-game') {
           this.launchGame();
+        } else if (actionButton.dataset.action === 'stop-recording') {
+          this.stopTracking();
         } else if (actionButton.dataset.action === 'detect-game' || actionButton.dataset.action === 'scan-games') {
           this.scanAllGames({ force: true });
         } else if (actionButton.dataset.action === 'create-simbrief') {
@@ -285,6 +296,12 @@ export class App {
     }
     if (api.onCloseRequest) {
       this.closeUnsubscribe = api.onCloseRequest((data) => openClosePrompt(this, data || {}));
+    }
+    if (api.onQuitRequest) {
+      this.quitUnsubscribe = api.onQuitRequest(async () => {
+        await this.stopTracking({ silent: true });
+        await api.quitApp();
+      });
     }
     api.listDownloads?.().then((result) => {
       for (const task of result.tasks || []) this.downloads.set(task.id, task);
@@ -447,7 +464,9 @@ export class App {
     this.telemetryStatus = { ...this.telemetryStatus, [status.family]: status };
     if (status.connected && !previous.connected) {
       toast(
-        status.family === 'msfs' ? 'MSFS SimConnect 已连接，飞行数据会自动记录' : 'X-Plane UDP 已连接',
+        status.family === 'msfs'
+          ? 'SimConnect 已连接。确认「开始记录」后才会保存飞行数据。'
+          : 'X-Plane UDP 已连接。确认「开始记录」后才会保存飞行数据。',
         { type: 'success', title: '飞行数据已连接' },
       );
     }
@@ -463,38 +482,58 @@ export class App {
     }
   }
 
+  scheduleTelemetryRender() {
+    if (this.currentRoute !== 'map' || this.telemetryRenderTimer) return;
+    this.telemetryRenderTimer = setTimeout(() => {
+      this.telemetryRenderTimer = null;
+      if (this.currentRoute === 'map') this.pages.get('map')?.updateLiveTelemetry?.();
+    }, this.liveTelemetry.active ? 350 : 0);
+  }
+
   handleTelemetry(sample) {
-    if (!this.liveTelemetry.active && !this.autoTrackingSuppressed) {
-      const flight = this.activeFlight();
-      const automatic = ['msfs-simconnect', 'xplane-udp'].includes(sample.source) && flight;
-      if (automatic) {
-        this.liveTelemetry = {
-          active: true,
-          flightId: flight.id,
-          samples: [],
-          lastSample: null,
-          source: sample.source,
-          saved: false,
-          auto: true,
-        };
-        toast(
-          sample.source === 'msfs-simconnect'
-            ? '已自动连接 MSFS 飞行数据，正在记录这段航程'
-            : '已自动连接 X-Plane 飞行数据，正在记录这段航程',
-          { type: 'success', title: '飞行数据已接入' },
-        );
-      }
-    }
+    // Recording never starts implicitly. Samples are ignored until the user
+    // explicitly confirms "开始记录" for the active imported flight.
     if (!this.liveTelemetry.active) return;
+    const previous = this.liveTelemetry.lastSample;
+    if (previous && Number(sample.timestamp) === Number(previous.timestamp)) return;
     this.liveTelemetry.samples.push(sample);
-    if (this.liveTelemetry.samples.length > 6000) this.liveTelemetry.samples.shift();
+    if (this.liveTelemetry.samples.length > 50000) this.liveTelemetry.samples.shift();
     this.liveTelemetry.lastSample = sample;
     this.liveTelemetry.source = sample.source;
-    this.pages.get('map')?.updateLiveTelemetry?.(sample);
+    this.scheduleTelemetryRender();
+  }
+
+  async loadSavedTelemetry(flight = this.activeFlight()) {
+    if (!flight || this.liveTelemetry.active) return;
+    if (this.telemetryLoadedFor === flight.id) return;
+    this.telemetryLoadedFor = flight.id;
+    try {
+      const result = await api.getTelemetry({ flightId: flight.id });
+      if (this.liveTelemetry.active || this.activeFlight()?.id !== flight.id) return;
+      const samples = Array.isArray(result.samples) ? result.samples : [];
+      this.liveTelemetry = {
+        active: false,
+        flightId: flight.id,
+        samples,
+        lastSample: samples.at(-1) || null,
+        source: samples.at(-1)?.source || '',
+        saved: samples.length > 0,
+        startedAt: null,
+      };
+      this.pages.get('map')?.update?.();
+    } catch {
+      if (this.liveTelemetry.active || this.activeFlight()?.id !== flight.id) return;
+      this.liveTelemetry = { active: false, flightId: flight.id, samples: [], lastSample: null, source: '', saved: false, startedAt: null };
+    }
   }
 
   async startTracking(flight, options = {}) {
     if (!flight) return { ok: false, message: 'No flight selected.' };
+    if (this.liveTelemetry.active) {
+      return this.liveTelemetry.flightId === flight.id
+        ? { ok: true, existing: true }
+        : { ok: false, message: '已有航段正在记录，请先停止记录。' };
+    }
     const family = this.selectedGame?.family
       || this.games.find((game) => game.family)?.family
       || '';
@@ -521,6 +560,7 @@ export class App {
       if (!result.installed && !result.telemetryFile) {
         return { ok: false, message: result.message || '遥测插件未准备好。' };
       }
+      const startedAt = Date.now();
       this.liveTelemetry = {
         active: true,
         flightId: flight.id,
@@ -528,9 +568,11 @@ export class App {
         lastSample: null,
         source: family,
         saved: false,
-        auto: false,
+        startedAt,
       };
-      this.autoTrackingSuppressed = false;
+      this.telemetryLoadedFor = flight.id;
+      this.recordingStartedAt = startedAt;
+      this.syncRecordingIndicator();
       this.navigate('map');
       setTimeout(() => {
         this.pages.get('map')?.fitActive?.();
@@ -538,9 +580,9 @@ export class App {
       }, 160);
       toast(
         result.mode === 'simconnect' || family === 'msfs'
-          ? 'SimConnect 已连接；MSFS 中的速度、高度、航向和轨迹会自动回传'
-          : 'X-Plane UDP 已启动；如果没数据，请检查 UDP 49000 或安装 FlyWithLua',
-        { type: 'info', title: '等待飞行数据' },
+          ? '已开始记录；SimConnect 会在 MSFS 飞行时回传数据。'
+          : '已开始记录；X-Plane UDP 开启后会自动回传数据。',
+        { type: 'success', title: '开始记录' },
       );
       return { ok: true, ...result };
     } catch (error) {
@@ -549,21 +591,55 @@ export class App {
     }
   }
 
-  async stopTracking() {
-    if (!this.liveTelemetry.active) return;
+  async stopTracking(options = {}) {
+    if (!this.liveTelemetry.active) return { ok: true, noop: true };
     const flightId = this.liveTelemetry.flightId;
     const samples = this.liveTelemetry.samples;
     try {
-      await api.stopTelemetry();
-      if (flightId && samples.length) await api.saveTelemetry({ flightId, samples });
-      this.liveTelemetry.active = false;
-      this.liveTelemetry.saved = true;
-      this.autoTrackingSuppressed = true;
-      this.refresh({ map: false });
-      toast(`飞行数据已保存 · ${samples.length} 个采样点`, { type: 'success', title: '飞行结束' });
+      await api.stopTelemetry().catch(() => null);
+      if (flightId && samples.length) {
+        await api.saveTelemetry({ flightId, samples });
+      }
     } catch (error) {
-      toast(errorMessage(error), { type: 'error' });
+      if (!options.silent) toast(errorMessage(error), { type: 'error' });
     }
+    this.liveTelemetry.active = false;
+    this.liveTelemetry.saved = samples.length > 0;
+    this.liveTelemetry.startedAt = null;
+    this.telemetryLoadedFor = flightId;
+    this.recordingStartedAt = null;
+    this.syncRecordingIndicator();
+    if (!options.silent) {
+      this.refresh({ map: false });
+      toast(
+        `飞行数据已保存 · ${samples.length} 个采样点`,
+        { type: 'success', title: '停止记录' },
+      );
+    }
+    return { ok: true, samples: samples.length };
+  }
+
+  syncRecordingIndicator() {
+    const pill = this.root.querySelector('#recording-pill');
+    const label = this.root.querySelector('#recording-pill-label');
+    if (!pill) return;
+    const active = Boolean(this.liveTelemetry.active);
+    pill.hidden = !active;
+    document.body.classList.toggle('is-recording', active);
+    if (!active) {
+      if (this.recordingTimer) clearInterval(this.recordingTimer);
+      this.recordingTimer = null;
+      return;
+    }
+    const update = () => {
+      const seconds = Math.max(0, Math.floor((Date.now() - (this.recordingStartedAt || Date.now())) / 1000));
+      const hh = String(Math.floor(seconds / 3600)).padStart(2, '0');
+      const mm = String(Math.floor((seconds % 3600) / 60)).padStart(2, '0');
+      const ss = String(seconds % 60).padStart(2, '0');
+      if (label) label.textContent = `记录中 ${hh}:${mm}:${ss}`;
+    };
+    update();
+    if (!this.recordingTimer) this.recordingTimer = setInterval(update, 1000);
   }
 
   bindShortcuts() {
@@ -649,6 +725,7 @@ export class App {
       const page = this.pages.get(target);
       page.root.classList.add('is-active');
       page.show?.();
+      if (target === 'map') this.loadSavedTelemetry();
       this.updateDocumentTitle();
       applyTranslations();
     };
@@ -846,9 +923,6 @@ export class App {
       return false;
     }
     try {
-      if (target.family === 'msfs' || target.family === 'xplane') {
-        api.startTelemetry({ family: target.family, game: target }).catch(() => {});
-      }
       await api.launchGame(target);
       toast(`正在启动 ${target.title}`, { type: 'success', title: '游戏启动' });
       return true;

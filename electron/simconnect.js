@@ -113,7 +113,7 @@ export class SimConnectBridge {
         }
       }
       if (!this.running) return;
-      await delay(4500);
+      await delay(6000);
     }
   }
 
