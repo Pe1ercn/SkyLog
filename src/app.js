@@ -429,29 +429,18 @@ export class App {
   async installTelemetry(family = '') {
     const selectedFamily = family || this.selectedGame?.family || 'msfs';
     try {
-      let result = await api.startTelemetry({
-        family: selectedFamily,
-        game: this.selectedGame,
-      });
-      if (result.needsCommunity) {
-        const chosen = await this.chooseCommunityFolder(selectedFamily);
-        if (chosen.canceled) return null;
-        result = await api.startTelemetry({
-          family: selectedFamily,
-          game: this.selectedGame,
-        });
-      }
-      const message = result.needsFlyWithLua
-        ? result.message
-        : result.mode === 'simconnect'
-          ? 'MSFS 已通过 SimConnect 连接，无需安装社区插件'
-          : result.mode === 'udp-rref'
-            ? 'X-Plane UDP 已启动；若没有数据，请检查 UDP 49000 或安装 FlyWithLua'
-            : result.installed
-              ? 'SkyLog 遥测已就绪'
-              : result.message || '遥测未安装';
-      toast(message, { type: result.installed ? 'success' : 'info', title: 'Flight data bridge' });
-      return result;
+      const result = await api.installComponents();
+      const relevant = (result.results || []).filter((item) =>
+        item.family === selectedFamily || item.family === 'msfs-launch',
+      );
+      const installed = relevant.filter((item) => item.installed).length;
+      toast(
+        installed
+          ? `已处理 ${installed} 项组件；开始记录时再启动遥测源。`
+          : '组件未找到可写入的社区目录，请在设置中选择文件夹。',
+        { type: installed ? 'success' : 'info', title: 'Flight data components' },
+      );
+      return { ...result, installed: installed > 0 };
     } catch (error) {
       toast(errorMessage(error), { type: 'error' });
       return null;
