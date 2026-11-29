@@ -136,7 +136,7 @@ export class LaunchPage {
             <div class="launch-radar">
               <div class="launch-radar-rings"></div>
               <div class="launch-radar-sweep"></div>
-              <div class="launch-radar-label">SIMCONNECT / READY</div>
+              <div class="launch-radar-label">SIMCONNECT / MANUAL</div>
               <div class="launch-radar-meta"><b>${family === 'msfs' ? 'MSFS 2024' : 'X-PLANE 12'}</b><span>${telemetry.connected ? t('实时数据已连接', 'LIVE DATA LINK') : t('等待模拟器', 'WAITING FOR SIM')}</span></div>
               <div class="launch-plane">${icon('navigation', 44)}</div>
               <div class="launch-radar-bottom">
@@ -178,7 +178,7 @@ export class LaunchPage {
           ` : `<div class="home-game-empty">
             <span class="home-empty-icon">${icon('gamepad', 28)}</span>
             <h2>${t('尚未检测到模拟器', 'No simulator detected')}</h2>
-            <p>${t('扫描游戏本体后，即可从首页启动并自动连接飞行数据。', 'Scan for your simulator to launch it and connect live flight data from Home.')}</p>
+            <p>${t('扫描游戏本体后，即可从首页启动；导入计划并手动「开始记录」后写入飞行数据。', 'Scan for your simulator to launch it from Home. Import a plan and confirm Start Recording to log flight data.')}</p>
             <div class="home-empty-actions">
               <button class="btn btn-primary" type="button" data-home-action="scan">${icon('scan', 14)} ${t('全盘搜索', 'Scan drives')}</button>
               <button class="btn btn-secondary" type="button" data-home-action="pick">${icon('folder', 14)} ${t('手动选择', 'Choose manually')}</button>

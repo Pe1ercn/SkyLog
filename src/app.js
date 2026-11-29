@@ -496,8 +496,11 @@ export class App {
     if (!this.liveTelemetry.active) return;
     const previous = this.liveTelemetry.lastSample;
     if (previous && Number(sample.timestamp) === Number(previous.timestamp)) return;
+    // SimConnect can emit at 4 Hz. Keep one point per second so a normal
+    // multi-hour flight stays complete without an unbounded memory footprint.
+    if (previous && Number(sample.timestamp) - Number(previous.timestamp) < 1000) return;
     this.liveTelemetry.samples.push(sample);
-    if (this.liveTelemetry.samples.length > 50000) this.liveTelemetry.samples.shift();
+    if (this.liveTelemetry.samples.length > 100000) this.liveTelemetry.samples.shift();
     this.liveTelemetry.lastSample = sample;
     this.liveTelemetry.source = sample.source;
     this.scheduleTelemetryRender();
