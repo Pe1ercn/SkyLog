@@ -289,6 +289,7 @@ export class SettingsPage {
           </div>
           <p class="about-copy">SkyLog 通过 SimBrief 提供的公开接口读取飞行计划。飞行计划内容归 SimBrief / Navigraph 所有。地图轮廓与国界来自 Natural Earth 的 1:50m 公共领域数据；中国台湾、香港、澳门按一个中国原则并入中国，南海诸岛与九段线按中国标准地图呈现，不依赖在线瓦片服务。</p>
           <div class="about-links">
+            <button class="text-btn" type="button" data-link="https://github.com/Pe1ercn/SkyLog">GitHub ${icon('external', 13)}</button>
             <button class="text-btn" type="button" data-link="https://www.simbrief.com">SimBrief ${icon('external', 13)}</button>
             <button class="text-btn" type="button" data-link="https://www.navigraph.com">Navigraph ${icon('external', 13)}</button>
             <button class="text-btn" type="button" data-link="https://www.naturalearthdata.com/">Natural Earth ${icon('external', 13)}</button>

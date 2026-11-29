@@ -72,14 +72,39 @@ body.cockpit-theme .titlebar-meta { order: 5; }
 }
 .sky-home-map {
   position: absolute;
-  z-index: -3;
+  z-index: 0;
   inset: 0;
-  background-image: var(--world-map);
-  background-size: cover;
-  background-position: center;
-  opacity: .72;
-  filter: saturate(.72) brightness(.82);
+  background: #080b11;
+  cursor: grab;
 }
+.sky-home-map.is-dragging { cursor: grabbing; }
+.sky-home-map .leaflet-container {
+  width: 100%;
+  height: 100%;
+  background: #080b11;
+  font: 8px var(--mono);
+  cursor: grab;
+}
+.sky-home-map .leaflet-container:active { cursor: grabbing; }
+.sky-home-map .leaflet-interactive { cursor: pointer; }
+.sky-home-map .leaflet-control-attribution { display: none; }
+.home-map-tooltip {
+  border: 1px solid rgba(142, 198, 218, .2) !important;
+  border-radius: 5px !important;
+  background: rgba(7, 18, 27, .92) !important;
+  color: #d5e2ea !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .3) !important;
+  font: 8px var(--mono) !important;
+  padding: 4px 7px !important;
+}
+.home-map-tooltip::before { border-top-color: rgba(7, 18, 27, .92) !important; }
+.sky-home::after {
+  z-index: 1;
+}
+.sky-home .sky-map-badge,
+.sky-home .sky-profile-panel,
+.sky-home .sky-map-content { z-index: 2; }
+.sky-home .sky-profile-panel { z-index: 4; }
 .sky-home::after {
   content: "";
   position: absolute;
@@ -347,6 +372,16 @@ body.cockpit-theme .titlebar-name {
   text-transform: uppercase;
   letter-spacing: .08em;
 }
+.titlebar-version {
+  padding: 2px 5px;
+  border: 1px solid rgba(154, 131, 255, .22);
+  border-radius: 4px;
+  color: #9d8fe0;
+  font: 7px var(--mono);
+  line-height: 1;
+  letter-spacing: .04em;
+}
+.titlebar-cn { margin-left: 1px; }
 
 /* page surfaces: keep legacy pages in the same visual family */
 body.cockpit-theme .page-head h1,

@@ -2,13 +2,13 @@
 
 > 把每一次起飞，都留在地图上。
 
-SkyLog 航迹是一款面向微软模拟飞行与 X-Plane 玩家的桌面飞行计划与飞行日志工具。它从 SimBrief 读取 OFP，把航班号、起降机场、巡航高度、航路、机型和性能数据整理成可回看的记录，并在内置世界地图上画出完整航迹。v1.3.2 按 Figma 驾驶舱稿重新实现首页与全局界面，同时保留手动开始/停止、全过程遥测和航段放大镜。
+SkyLog 航迹是一款面向微软模拟飞行与 X-Plane 玩家的桌面飞行计划与飞行日志工具。它从 SimBrief 读取 OFP，把航班号、起降机场、巡航高度、航路、机型和性能数据整理成可回看的记录，并在内置世界地图上画出完整航迹。v1.3.3 使用真实本地航段构建可拖动首页地图，显示真实机场与航线，并在顶栏显示版本号、在设置中提供 GitHub 快捷入口。
 
 模拟飞行玩家通常在 SimBrief 生成计划，但计划容易散落在网页、PDF 和截图里；同一次游戏里的多个起降也不容易归档。SkyLog 想解决三件事：**计划读得进来、航线看得清楚、飞行记得下来。**
 
 ## English overview
 
-SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulator and X-Plane. It reads your latest SimBrief OFP, draws the route and waypoints on an offline world map, and keeps every leg grouped into a game session. Version 1.3.2 rebuilds the Home and shell from the Figma cockpit design while retaining manual recording, full-flight telemetry and leg inspection.
+SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulator and X-Plane. It reads your latest SimBrief OFP, draws the route and waypoints on an offline world map, and keeps every leg grouped into a game session. Version 1.3.3 adds a real draggable Home map built from local saved flights, real airport coordinates, a title-bar version badge and a GitHub shortcut in Settings.
 
 ## 界面
 
@@ -62,6 +62,13 @@ SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulat
 - 支持导出 JSON 备份、CSV 飞行记录，以及单个航段的原始 JSON。
 - 支持重量、距离、高度、时间显示单位和地图标签的偏好设置。
 - 日志损坏时会自动尝试从备份恢复。
+
+### 真实首页地图（v1.3.3）
+
+- 首页使用真实 Leaflet 世界地图和本地已保存航段，不再使用装饰性航路。
+- 航线使用真实机场坐标与航路点；机场显示代码和名称提示。
+- 地图可拖动，支持放大、缩小和适应全部航迹；点击航线可打开对应航段。
+- 左上角显示版本号，设置 → 关于 SkyLog 提供 GitHub 快捷链接。
 
 ### Figma 驾驶舱首页（v1.3.2）
 
@@ -191,6 +198,7 @@ SkyLog is a local-first flight-plan and logbook app for Microsoft Flight Simulat
 
 ## 更新日志
 
+- [SkyLog 1.3.3 更新内容 / What's New](docs/releases/v1.3.3.md)
 - [SkyLog 1.3.2 更新内容 / What's New](docs/releases/v1.3.2.md)
 - [SkyLog 1.3.1 更新内容 / What's New](docs/releases/v1.3.1.md)
 - [SkyLog 1.3.0 更新内容 / What's New](docs/releases/v1.3.0.md)

@@ -119,6 +119,8 @@ export class App {
       ]);
       this.library = libraryResult.library;
       this.appInfo = appInfo;
+      const versionEl = this.root.querySelector('#titlebar-version');
+      if (versionEl && appInfo?.version) versionEl.textContent = `v${appInfo.version}`;
       document.body.classList.add('cockpit-theme');
       setLanguage(this.library.settings?.language || 'zh');
       startTranslationObserver();
@@ -177,6 +179,7 @@ export class App {
           <div class="titlebar-brand">
             ${brandMark(25)}
             <span class="titlebar-name">SkyLog</span>
+            <span class="titlebar-version" id="titlebar-version"></span>
             <span class="titlebar-cn">航迹</span>
           </div>
           <div class="titlebar-drag" aria-hidden="true"></div>

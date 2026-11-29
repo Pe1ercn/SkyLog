@@ -1,6 +1,20 @@
 # Changelog
 
-> English summary: SkyLog 1.3.2 rebuilds the app surfaces from the Figma cockpit design, adds the floating personal home/map HUD, global search and UTC status, while keeping the manual recording lifecycle and full-flight telemetry from 1.3.1.
+> English summary: SkyLog 1.3.3 replaces the decorative Home route art with a draggable real Leaflet map built from saved flights and airport coordinates, adds zoom/fit controls, shows the app version in the title bar, and adds a GitHub shortcut in Settings.
+
+## [1.3.3] - 2026-11-29
+
+### Added
+
+- Real Leaflet map on Home: local flight routes, real airport coordinates, route/airport tooltips and click-through to flight detail.
+- Draggable map plus zoom-in, zoom-out and fit-all controls.
+- App version displayed after `SkyLog` in the title bar.
+- GitHub shortcut in Settings → About SkyLog.
+
+### Changed
+
+- Home decorative route SVG removed in favour of actual saved flights.
+- Planned and flown routes use different styles; the current leg is highlighted.
 
 ## [1.3.2] - 2026-11-29
 
